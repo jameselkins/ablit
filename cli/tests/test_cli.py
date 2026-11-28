@@ -26,6 +26,20 @@ def test_catalog_list_shows_every_entry_and_its_status(capsys):
     assert out.count("boot-tested") == 5
 
 
+def test_interrupted_plan_warns_that_only_active_rentals_may_still_bill(monkeypatch, capsys):
+    from ablit import cli as cli_module
+
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli_module, "_cmd_plan", interrupt)
+    code = main(["plan", "llama31-8b-abliterated-q4km"], backends={}, environ={})
+    captured = capsys.readouterr()
+    assert code == exitcodes.USAGE
+    assert "rentals that may still be billing" in captured.err
+    assert "Billing continues for existing rentals" not in captured.err
+
+
 def test_catalog_show_explains_one_entry(capsys):
     code, out, err = run(capsys, "catalog", "show", "ds41-1017-xq-v3-uncensored")
     assert code == 0, err

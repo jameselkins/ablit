@@ -478,7 +478,8 @@ def main(argv: Sequence[str] | None = None, *, backends=None, environ=None) -> i
         print(strip_control(f"ablit: {error}"), file=sys.stderr)
         return exitcodes.USAGE
     except (EOFError, KeyboardInterrupt):
-        print("Billing continues for existing rentals. Use `ablit status --all` and `ablit down <run>`.", file=sys.stderr)
+        print("The command was interrupted. Check `ablit status --all` for rentals that may still be billing, "
+              "and run `ablit down <run>` to stop one.", file=sys.stderr)
         return exitcodes.USAGE
     except RedactedError as error:
         print(strip_control(f"ablit: {error}"), file=sys.stderr)

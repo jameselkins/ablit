@@ -445,7 +445,7 @@ def test_status_refresh_errors_redact_run_keys_and_keep_the_exit_code(monkeypatc
     assert captured.out == ""
     assert "private-" not in captured.err and "\x1b" not in captured.err
     if error_type is EOFError:
-        assert "Billing continues for existing rentals." in captured.err
+        assert "rentals that may still be billing" in captured.err
     else:
         assert "status refresh failed" in captured.err
         assert captured.err.count("[redacted]") >= 4
@@ -488,7 +488,7 @@ def test_existing_run_errors_redact_known_keys(monkeypatch, capsys, command, err
     assert captured.out == ""
     assert "private-" not in captured.err and "\x1b" not in captured.err
     if error_type is EOFError:
-        assert "Billing continues for existing rentals." in captured.err
+        assert "rentals that may still be billing" in captured.err
     elif error_type is WorkloadRejected:
         assert "marketplace rejected the workload" in captured.err
     else:
