@@ -25,6 +25,7 @@ The index also records whether each comparison completed. The tool saves every
 result, then exits 1 if any comparison was incomplete or failed to produce a
 valid report. A complete search with no qualifying offers is not a smoke failure.
 An empty catalog or any catalog loading problem fails before marketplace searches.
+Ctrl+C stops the current comparison and saves an incomplete result in the index.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ import io
 import json
 import math
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -140,12 +142,22 @@ def run(output_dir: Path, hours: float) -> int:
             print("live_plan: the catalog has no valid entries", file=sys.stderr)
             return 1
         index: dict[str, Any] = {}
+        interrupted = False
         for entry in entries:
             transport._model = entry.id
             buffer = io.StringIO()
-            with contextlib.redirect_stdout(buffer):
-                # An empty environment means no API key is sent, whatever the shell holds.
-                code = main(["plan", entry.id, "--json", "--hours", f"{hours:g}"], backends=backends, environ={})
+            try:
+                with contextlib.redirect_stdout(buffer):
+                    # An empty environment means no API key is sent, whatever the shell holds.
+                    code = main(["plan", entry.id, "--json", "--hours", f"{hours:g}"], backends=backends,
+                                environ={}, propagate_keyboard_interrupt=True)
+            except KeyboardInterrupt:
+                text = buffer.getvalue()
+                (output_dir / f"{entry.id}.json").write_text(text, encoding="utf-8")
+                index[entry.id] = {"exit_code": 128 + signal.SIGINT, "bytes": len(text), "complete": False}
+                print(f"{entry.id}: interrupted, comparison incomplete", file=sys.stderr)
+                interrupted = True
+                break
             text = buffer.getvalue()
             (output_dir / f"{entry.id}.json").write_text(text, encoding="utf-8")
             try:
@@ -161,6 +173,8 @@ def run(output_dir: Path, hours: float) -> int:
         print(f"{transport.count} requests, log in {log_path}", file=sys.stderr)
         failures = sum(not row["complete"] for row in index.values())
         print(f"{failures} incomplete or failed plans", file=sys.stderr)
+        if interrupted:
+            return 128 + signal.SIGINT
         return 1 if failures else 0
 
 

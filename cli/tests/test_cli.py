@@ -40,6 +40,19 @@ def test_interrupted_plan_warns_that_only_active_rentals_may_still_bill(monkeypa
     assert "Billing continues for existing rentals" not in captured.err
 
 
+def test_main_can_propagate_keyboard_interrupt_to_a_wrapper(monkeypatch, capsys):
+    from ablit import cli as cli_module
+
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli_module, "_cmd_plan", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        main(["plan", "llama31-8b-abliterated-q4km"], backends={}, environ={},
+             propagate_keyboard_interrupt=True)
+    assert "The command was interrupted." in capsys.readouterr().err
+
+
 def test_catalog_show_explains_one_entry(capsys):
     code, out, err = run(capsys, "catalog", "show", "ds41-1017-xq-v3-uncensored")
     assert code == 0, err

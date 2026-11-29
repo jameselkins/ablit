@@ -463,7 +463,13 @@ def _main(
                 backend.close()
 
 
-def main(argv: Sequence[str] | None = None, *, backends=None, environ=None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    backends=None,
+    environ=None,
+    propagate_keyboard_interrupt: bool = False,
+) -> int:
     from ablit.backends.errors import CredentialsRejected, WorkloadRejected
     from ablit.credentials import CredentialError
     try:
@@ -477,7 +483,13 @@ def main(argv: Sequence[str] | None = None, *, backends=None, environ=None) -> i
     except RunError as error:
         print(strip_control(f"ablit: {error}"), file=sys.stderr)
         return exitcodes.USAGE
-    except (EOFError, KeyboardInterrupt):
+    except KeyboardInterrupt:
+        print("The command was interrupted. Check `ablit status --all` for rentals that may still be billing, "
+              "and run `ablit down <run>` to stop one.", file=sys.stderr)
+        if propagate_keyboard_interrupt:
+            raise
+        return exitcodes.USAGE
+    except EOFError:
         print("The command was interrupted. Check `ablit status --all` for rentals that may still be billing, "
               "and run `ablit down <run>` to stop one.", file=sys.stderr)
         return exitcodes.USAGE

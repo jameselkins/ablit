@@ -273,6 +273,28 @@ def test_smoke_check_reports_incomplete_plans_and_finishes_saving_results(tmp_pa
     assert f"{0 if complete else 1} incomplete or failed plans" in capsys.readouterr().err
 
 
+def test_smoke_check_stops_on_interrupt_and_saves_partial_index(tmp_path, monkeypatch, capsys):
+    entries = [SimpleNamespace(id="first-model"), SimpleNamespace(id="second-model")]
+    calls = []
+    monkeypatch.setattr(live_plan, "load_catalog", lambda: SimpleNamespace(entries=entries, problems={}))
+
+    def plan(argv, **kwargs):
+        calls.append(argv[1])
+        assert kwargs["propagate_keyboard_interrupt"] is True
+        print('{"partial": true}')
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(live_plan, "main", plan)
+    output = tmp_path / "live"
+    assert live_plan.cli([str(output)]) == 130
+    assert calls == ["first-model"]
+    index = json.loads((output / "index.json").read_text())
+    assert index == {"first-model": {"exit_code": 130, "bytes": len('{"partial": true}\n'), "complete": False}}
+    assert (output / "first-model.json").read_text() == '{"partial": true}\n'
+    assert not (output / "second-model.json").exists()
+    assert "first-model: interrupted" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("outcome", ["complete", "incomplete", "catalog_error", "plan_error", "interrupted"])
 def test_run_closes_its_http_client_on_success_and_failure(tmp_path, monkeypatch, outcome):
     clients = []
@@ -300,8 +322,10 @@ def test_run_closes_its_http_client_on_success_and_failure(tmp_path, monkeypatch
     monkeypatch.setattr(live_plan.httpx, "Client", make_client)
     monkeypatch.setattr(live_plan, "load_catalog", catalog)
     monkeypatch.setattr(live_plan, "main", plan)
-    if outcome in ("catalog_error", "plan_error", "interrupted"):
-        error = KeyboardInterrupt if outcome == "interrupted" else RuntimeError
+    if outcome == "interrupted":
+        assert live_plan.run(tmp_path, 1.0) == 130
+    elif outcome in ("catalog_error", "plan_error"):
+        error = RuntimeError
         with pytest.raises(error):
             live_plan.run(tmp_path, 1.0)
     else:
